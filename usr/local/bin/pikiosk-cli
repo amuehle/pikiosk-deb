@@ -1,0 +1,99 @@
+#!/usr/bin/python3
+
+import sys
+import os
+import argparse
+from pathlib import Path
+import subprocess
+
+PIKIOSK_APP_PATH = "/opt/piKiosk"
+CERT_DIR = os.path.join(PIKIOSK_APP_PATH, "ssl")
+KEY_FILE = os.path.join(CERT_DIR, "server.key")
+CERT_FILE = os.path.join(CERT_DIR, "server.crt")
+sys.path.insert(1, PIKIOSK_APP_PATH)
+os.chdir(PIKIOSK_APP_PATH)
+
+
+from config import settings
+
+def list_settings():
+    for key, value in settings.list_settings():
+        if key == "WEB_PASSWORD":
+            value = "set"
+        print(f"{key}: {value}")
+
+def reset_cert():
+    print("Regenerating SSL certificate...")
+
+    Path(CERT_DIR).mkdir(exist_ok=True)
+
+    result = subprocess.run(
+        [
+        "openssl", "req", "-x509", "-nodes",
+        "-days", "1000",
+        "-subj", "/CN=pikiosk",
+        "-newkey", "rsa:2048",
+        "-keyout", KEY_FILE,
+        "-out", CERT_FILE
+    ], capture_output=True, text=True)
+
+    if result.returncode != 0:
+        print(f"openssl certificate generation failed: {result.stderr}")
+        sys.exit(1)
+
+    Path(KEY_FILE).chmod(0o600)
+    Path(CERT_FILE).chmod(0o644)
+
+    print("SSL certificate regenerated successfully")
+    print("To reload the certificate at runtime,\nlogin at the webui and enter\nhttps://<IP/Hostname>:9443/certreload\nand reopen the page")
+
+def reset_webadmpass():
+    if not settings.has_option("WEB_PASSWORD"):
+        print("Web Admin password not set.")
+        sys.exit(1)
+
+    print("Resetting admin password to default...")
+
+    settings.remove("WEB_PASSWORD")
+    settings.save()
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="piKiosk CLI Tool"
+    )
+
+    parser.add_argument(
+        "--list-settings",
+        action="store_true",
+        help="List all piKiosk settings"
+    )
+
+    parser.add_argument(
+        "--reset-cert",
+        action="store_true",
+        help="Regenerate the SSL certificate for admin interface"
+    )
+
+    parser.add_argument(
+        "--reset-webadmpass",
+        action="store_true",
+        help="Reset the web admin password for the admin interface to default"
+    )
+
+    if len(sys.argv) == 1:
+        parser.print_help(sys.stderr)
+        sys.exit(1)
+
+    args = parser.parse_args()
+
+    if args.list_settings:
+        list_settings()
+
+    if args.reset_cert:
+        reset_cert()
+
+    if args.reset_webadmpass:
+        reset_webadmpass()
+
+if __name__ == "__main__":
+    main()

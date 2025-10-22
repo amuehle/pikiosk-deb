@@ -1,0 +1,47 @@
+#!/usr/bin/python3
+
+import sys
+import os
+import netifaces
+
+PIKIOSK_APP_PATH = "/opt/piKiosk"
+sys.path.insert(1, PIKIOSK_APP_PATH)
+os.chdir(PIKIOSK_APP_PATH)
+
+from config import settings
+
+
+app_motd = """
+          $$\ $$\   $$\ $$\                     $$\       
+          \__|$$ | $$  |\__|                    $$ |      
+ $$$$$$\  $$\ $$ |$$  / $$\  $$$$$$\   $$$$$$$\ $$ |  $$\ 
+$$  __$$\ $$ |$$$$$  /  $$ |$$  __$$\ $$  _____|$$ | $$  |
+$$ /  $$ |$$ |$$  $$<   $$ |$$ /  $$ |\$$$$$$\  $$$$$$  / 
+$$ |  $$ |$$ |$$ |\$$\  $$ |$$ |  $$ | \____$$\ $$  _$$<  
+$$$$$$$  |$$ |$$ | \$$\ $$ |\$$$$$$  |$$$$$$$  |$$ | \$$\ 
+$$  ____/ \__|\__|  \__|\__| \______/ \_______/ \__|  \__|
+$$ |                                                      
+$$ |                                                      
+\__|                                                      
+"""
+
+def get_sys_ips():
+    ips = []
+    for iface in netifaces.interfaces():
+        addrs = netifaces.ifaddresses(iface)
+
+        for family in (netifaces.AF_INET, netifaces.AF_INET6):
+            if family in addrs:
+                for addr in addrs[family]:
+                    ip = addr.get("addr")
+                    # Exclude IPv4 and IPv6 loopback
+                    if ip and not (ip == "127.0.0.1" or ip.startswith("::1")):
+                        ips.append(ip)
+    return ips
+
+if not settings.has_option("FIRSTRUN") or settings.get("FIRSTRUN"):
+    print(f"{app_motd}---piKiosk unconfigured---\nPlease complete on-screen setup.")
+else:
+    print(
+        f"""{app_motd}Manage this piKiosk on admin ui @\n{chr(10).join(f"https://{addr}:9443" for addr in get_sys_ips())}"""
+    )
